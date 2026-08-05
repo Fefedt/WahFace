@@ -21,12 +21,32 @@
     -->
   </PropertyGroup>
 
-  <Target Name="DeployVst3" AfterTargets="Build" Condition="'$(OS)' == 'Windows_NT'">
+  <!--
+    Force the OpenCV native DLLs (from OpenCvSharp4.runtime.win) into the
+    build output.  Class-library projects don't copy runtime assets by
+    default, so we copy them explicitly via a build target.
+  -->
+  <Target Name="CopyOpenCvNative" AfterTargets="Build">
+    <ItemGroup>
+      <OpenCvNativeDlls Include="$(NuGetPackageRoot)opencvsharp4.runtime.win\4.13.0.20260627\runtimes\win-x64\native\*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(OpenCvNativeDlls)" DestinationFolder="$(TargetDir)" ContinueOnError="true" />
+  </Target>
+
+  <!--
+    Deploy ALL output files to the VST3 folder so the host finds
+    FaceWahBridge.vst3 (the real entry point), Ijwhost.dll, the
+    managed DLLs and the OpenCV native DLLs together.
+  -->
+  <Target Name="DeployVst3" AfterTargets="CopyOpenCvNative" Condition="'$(OS)' == 'Windows_NT'">
     <PropertyGroup>
-      <Vst3Dir>C:\Program Files\Common Files\VST3\</Vst3Dir>
+      <Vst3Dir>H:\Musica\Plugins Bellio\FaceWah\</Vst3Dir>
     </PropertyGroup>
-    <Message Text="Deploying $(AssemblyName).dll → $(Vst3Dir)" Importance="high" />
-    <Copy SourceFiles="$(TargetDir)$(AssemblyName).dll" DestinationFolder="$(Vst3Dir)" ContinueOnError="true" />
+    <Message Text="Deploying all output files → $(Vst3Dir)" Importance="high" />
+    <ItemGroup>
+      <DeployFiles Include="$(TargetDir)*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(DeployFiles)" DestinationFolder="$(Vst3Dir)" ContinueOnError="true" />
   </Target>
 
   <ItemGroup>

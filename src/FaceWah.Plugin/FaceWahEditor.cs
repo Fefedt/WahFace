@@ -1,67 +1,97 @@
 using System;
+using System.Threading;
 using System.Windows;
+using System.Windows.Threading;
 using FaceWah.Core;
 using FaceWah.Plugin.UI;
 
 namespace FaceWah.Plugin;
 
 /// <summary>
-/// Thin wrapper that owns the WPF <see cref="Application"/> and the editor
-/// <see cref="Window"/>.  AudioPlugSharp creates this object via
-/// <see cref="FaceWahPlugin.CreateEditor"/> and calls <see cref="Show"/> /
-/// <see cref="Hide"/> in response to host requests.
+/// Owns the WPF <see cref="Application"/> and editor <see cref="Window"/>.
+///
+/// WPF requires an STA thread with a running dispatcher loop.  When hosted
+/// inside a native DAW process (Reaper, Live, etc.) no such thread exists,
+/// so we spin up a dedicated background STA thread that owns the dispatcher.
+/// All UI operations are marshalled to that thread via <see cref="_dispatcher"/>.
 /// </summary>
 public sealed class FaceWahEditor : IDisposable
 {
     private readonly PluginParameters _params;
     private FaceWahEditorWindow? _window;
+    private Dispatcher?          _dispatcher;
     private bool _disposed;
 
     public FaceWahEditor(PluginParameters parameters)
     {
         _params = parameters;
+        StartDispatcherThread();
     }
 
-    /// <summary>
-    /// Creates (or shows) the editor window on the WPF dispatcher thread.
-    /// AudioPlugSharp calls this when the host requests the UI.
-    /// </summary>
+    // -----------------------------------------------------------------------
+    // Dispatcher thread
+    // -----------------------------------------------------------------------
+
+    private void StartDispatcherThread()
+    {
+        // Synchronisation: block until the dispatcher is ready.
+        using var ready = new ManualResetEventSlim(false);
+
+        var thread = new Thread(() =>
+        {
+            // Create the WPF Application on this STA thread (only once per process).
+            if (Application.Current == null)
+                _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+
+            _dispatcher = Dispatcher.CurrentDispatcher;
+            ready.Set();          // signal that _dispatcher is assigned
+            Dispatcher.Run();     // blocks this thread — the dispatcher loop
+        });
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;   // won't prevent process exit
+        thread.Name = "FaceWah-WPF";
+        thread.Start();
+
+        ready.Wait();   // wait until _dispatcher is ready before returning
+    }
+
+    // -----------------------------------------------------------------------
+    // Public API called by FaceWahPlugin
+    // -----------------------------------------------------------------------
+
+    /// <summary>Shows (or creates) the editor window on the WPF dispatcher thread.</summary>
     public void Show()
     {
-        if (Application.Current == null)
-        {
-            // Stand-alone WPF app object needed when hosted inside a native process
-            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            app.Run(); // This returns immediately; the dispatcher loop is running.
-        }
-
-        Application.Current?.Dispatcher.Invoke(() =>
+        _dispatcher?.Invoke(() =>
         {
             if (_window == null || !_window.IsLoaded)
-            {
                 _window = new FaceWahEditorWindow(_params);
-            }
+
             _window.Show();
             _window.Activate();
         });
     }
 
-    /// <summary>
-    /// Hides the editor window without destroying it.
-    /// </summary>
+    /// <summary>Hides the editor window without destroying it.</summary>
     public void Hide()
     {
-        Application.Current?.Dispatcher.Invoke(() => _window?.Hide());
+        _dispatcher?.Invoke(() => _window?.Hide());
     }
 
     public void Dispose()
     {
         if (_disposed) return;
-        Application.Current?.Dispatcher.Invoke(() =>
+        _disposed = true;
+
+        _dispatcher?.Invoke(() =>
         {
             _window?.Close();
             _window = null;
         });
-        _disposed = true;
+
+        // Shut down the dispatcher loop so the background thread can exit.
+        _dispatcher?.InvokeShutdown();
+        _dispatcher = null;
     }
 }
