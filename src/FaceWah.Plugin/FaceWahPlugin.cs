@@ -7,23 +7,28 @@ using FaceWah.Vision;
 namespace FaceWah.Plugin;
 
 /// <summary>
-/// Main VST3 plugin class.  Inherits from <see cref="AudioPlugSharpPlugin"/>
+/// Main VST3 plugin class.  Inherits from <see cref="AudioPluginBase"/>
 /// which handles all VST3 interface boilerplate (IComponent, IAudioProcessor,
 /// IEditController, IPluginFactory).
 ///
 /// Lifecycle (called by the host on the main/audio threads):
-///   Initialize  → wires up shared state, starts Vision background task
-///   OnActivate  → prepares DSP (resets filter state, sets sample rate)
-///   OnProcess   → hot audio loop, must never block
-///   OnDeactivate→ stops DSP
-///   OnClose     → stops Vision loop, releases resources
+///   Initialize  → wires up shared state, creates I/O ports, registers parameters
+///   Start       → prepares DSP (resets filter state, reads sample rate), starts Vision
+///   Process     → hot audio loop, must never block
+///   Stop        → stops Vision loop
+///   Dispose     → releases resources
 /// </summary>
-public class FaceWahPlugin : AudioPlugSharpPlugin
+public class FaceWahPlugin : AudioPluginBase, IDisposable
 {
     private readonly PluginParameters _parameters = new();
     private AudioProcessor?  _audioProcessor;
     private WebcamCapture?   _webcamCapture;
     private FaceWahEditor?   _editor;
+
+    private FloatAudioIOPort _inputPort  = null!;
+    private FloatAudioIOPort _outputPort = null!;
+
+    private AudioPluginParameter _baseFreqParam = null!;
 
     // -----------------------------------------------------------------------
     // AudioPlugSharp metadata
@@ -31,12 +36,21 @@ public class FaceWahPlugin : AudioPlugSharpPlugin
 
     public FaceWahPlugin()
     {
-        Company     = "WahFace";
-        Website     = "https://github.com/Fefedt/WahFace";
-        Contact     = "";
-        PluginName  = "FaceWah";
+        Company        = "WahFace";
+        Website        = "https://github.com/Fefedt/WahFace";
+        Contact        = "";
+        PluginName     = "FaceWah";
         PluginCategory = "Fx";
         PluginVersion  = "1.0.0";
+
+        // Unique 64-bit plugin ID
+        PluginID = 0xFA1C3E7D2B8A9F04;
+
+        SampleFormatsSupported = EAudioBitsPerSample.Bits32;
+
+        HasUserInterface = true;
+        EditorWidth      = 400;
+        EditorHeight     = 300;
     }
 
     // -----------------------------------------------------------------------
@@ -50,30 +64,29 @@ public class FaceWahPlugin : AudioPlugSharpPlugin
         _audioProcessor = new AudioProcessor(_parameters);
         _webcamCapture  = new WebcamCapture(_parameters);
 
+        // Stereo I/O ports
+        InputPorts  = new AudioIOPort[] { _inputPort  = new FloatAudioIOPort("Stereo Input",  EAudioChannelConfiguration.Stereo) };
+        OutputPorts = new AudioIOPort[] { _outputPort = new FloatAudioIOPort("Stereo Output", EAudioChannelConfiguration.Stereo) };
+
         // Register parameters so the host can automate them
-        AddParameter(new AudioPlugSharpParameter
+        AddParameter(_baseFreqParam = new AudioPluginParameter
         {
-            ID          = 0,
-            Name        = "Base Frequency",
-            ShortName   = "BaseFreq",
-            Units       = "Hz",
-            MinValue    = 200,
-            MaxValue    = 1200,
+            ID           = "baseFreq",
+            Name         = "Base Frequency",
+            MinValue     = 200,
+            MaxValue     = 1200,
             DefaultValue = 400,
-            ValueChangedAction = v => _parameters.BaseFrequency = (float)v
+            ValueFormat  = "{0:0}Hz"
         });
 
-        AddParameter(new AudioPlugSharpParameter
+        AddParameter(new AudioPluginParameter
         {
-            ID           = 1,
+            ID           = "mouth",
             Name         = "Mouth Openness",
-            ShortName    = "Mouth",
-            Units        = "",
             MinValue     = 0,
             MaxValue     = 1,
             DefaultValue = 0,
-            // Read-only from host's perspective – written by Vision thread
-            IsReadOnly   = true
+            ValueFormat  = "{0:0.00}"
         });
     }
 
@@ -81,58 +94,74 @@ public class FaceWahPlugin : AudioPlugSharpPlugin
     // Audio lifecycle
     // -----------------------------------------------------------------------
 
-    public override void OnActivate()
+    public override void Start()
     {
-        base.OnActivate();
+        base.Start();
 
-        _audioProcessor!.SetSampleRate(SampleRate);
+        _audioProcessor!.SetSampleRate(Host.SampleRate);
         _audioProcessor.Prepare();
 
         _webcamCapture!.Start();
     }
 
-    public override void OnDeactivate()
+    public override void Stop()
     {
         _webcamCapture?.Stop();
-        base.OnDeactivate();
+        base.Stop();
     }
 
     // -----------------------------------------------------------------------
     // Audio processing (real-time, no allocation, no blocking)
     // -----------------------------------------------------------------------
 
-    public override void OnProcess()
+    public override void Process()
     {
-        var left  = GetAudioBuffer(0);
-        var right = GetAudioBuffer(1);
+        base.Process();
 
-        if (left != null)
-            _audioProcessor!.ProcessAudio(left, right);
+        Host.ProcessAllEvents();
+
+        // Sync base frequency from host automation
+        _parameters.BaseFrequency = (float)_baseFreqParam.ProcessValue;
+
+        ReadOnlySpan<float> left  = _inputPort.GetAudioBuffer(0);
+        ReadOnlySpan<float> right = _inputPort.NumChannels > 1 ? _inputPort.GetAudioBuffer(1) : default;
+
+        Span<float> outLeft  = _outputPort.GetAudioBuffer(0);
+        Span<float> outRight = _outputPort.NumChannels > 1 ? _outputPort.GetAudioBuffer(1) : default;
+
+        if (!left.IsEmpty)
+            _audioProcessor!.ProcessAudio(left, right, outLeft, outRight);
     }
 
     // -----------------------------------------------------------------------
     // UI (WPF editor window)
     // -----------------------------------------------------------------------
 
-    public override bool HasEditor => true;
-
-    public override object? CreateEditor()
+    public override void InitializeEditor()
     {
+        base.InitializeEditor();
         _editor = new FaceWahEditor(_parameters);
-        return _editor;
+    }
+
+    public override void ShowEditor(nint parentWindow)
+    {
+        base.ShowEditor(parentWindow);
+        _editor?.Show();
+    }
+
+    public override void HideEditor()
+    {
+        _editor?.Hide();
+        base.HideEditor();
     }
 
     // -----------------------------------------------------------------------
     // Clean-up
     // -----------------------------------------------------------------------
 
-    protected override void Dispose(bool disposing)
+    public void Dispose()
     {
-        if (disposing)
-        {
-            _webcamCapture?.Dispose();
-            _editor?.Dispose();
-        }
-        base.Dispose(disposing);
+        _webcamCapture?.Dispose();
+        _editor?.Dispose();
     }
 }

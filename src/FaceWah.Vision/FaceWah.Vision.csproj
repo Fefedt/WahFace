@@ -16,7 +16,7 @@
       OpenCvSharp4 provides the managed wrapper.
       OpenCvSharp4.runtime.win ships the native OpenCV DLLs for Windows x64.
     -->
-    <PackageReference Include="OpenCvSharp4" Version="4.9.0.20240103" />
-    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.9.0.20240103" />
+    <PackageReference Include="OpenCvSharp4" Version="4.13.0.20260627" />
+    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.13.0.20260627" />
   </ItemGroup>
 </Project>

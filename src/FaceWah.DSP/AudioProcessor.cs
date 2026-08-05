@@ -45,12 +45,12 @@ public sealed class AudioProcessor
     }
 
     /// <summary>
-    /// Processes a stereo audio buffer in place.
-    /// <paramref name="left"/> and <paramref name="right"/> are the per-channel
-    /// sample arrays provided by the host.  Either channel may be null/empty for
-    /// mono operation – the method handles that gracefully.
+    /// Processes a stereo audio buffer from separate input/output spans.
+    /// Pass a default (empty) span for <paramref name="right"/> / <paramref name="outRight"/>
+    /// to operate in mono mode.
     /// </summary>
-    public void ProcessAudio(double[] left, double[]? right = null)
+    public void ProcessAudio(ReadOnlySpan<float> left,   ReadOnlySpan<float> right,
+                             Span<float>         outLeft, Span<float>        outRight)
     {
         // --- Read shared state once at the top of the block (audio-thread safe) ---
         float mouth       = _params.MouthOpenness;  // 0.0 – 1.0
@@ -59,28 +59,25 @@ public sealed class AudioProcessor
         // Map mouth openness to centre frequency (linear interpolation)
         double centreHz = baseFreqHz + mouth * (MaxFrequency - baseFreqHz);
 
-        // Recalculate coefficients only when the frequency changes meaningfully.
-        // For simplicity we recalculate every block; a production plugin could
-        // add a hysteresis check here to save CPU on idle frames.
         _filterLeft.SetFrequency(centreHz);
         _filterRight.SetFrequency(centreHz);
 
         // --- Process left channel ---
         for (int i = 0; i < left.Length; i++)
         {
-            double dry     = left[i];
-            double wet     = _filterLeft.Process(dry);
-            left[i]        = dry * (1.0 - WetDryMix) + wet * WetDryMix;
+            double dry   = left[i];
+            double wet   = _filterLeft.Process(dry);
+            outLeft[i]   = (float)(dry * (1.0 - WetDryMix) + wet * WetDryMix);
         }
 
         // --- Process right channel (optional) ---
-        if (right != null)
+        if (!right.IsEmpty && !outRight.IsEmpty)
         {
             for (int i = 0; i < right.Length; i++)
             {
                 double dry  = right[i];
                 double wet  = _filterRight.Process(dry);
-                right[i]    = dry * (1.0 - WetDryMix) + wet * WetDryMix;
+                outRight[i] = (float)(dry * (1.0 - WetDryMix) + wet * WetDryMix);
             }
         }
     }

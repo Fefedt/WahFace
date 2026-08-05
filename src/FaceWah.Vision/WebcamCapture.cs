@@ -125,7 +125,7 @@ public sealed class WebcamCapture : IDisposable
     /// </summary>
     private static float NormaliseMarToOpenness(float mar)
     {
-        float range = MarOpenThreshold - MarClosedThreshold;
+        var range = MarOpenThreshold - MarClosedThreshold;
         return Math.Clamp((mar - (float)MarClosedThreshold) / (float)range, 0f, 1f);
     }
 
