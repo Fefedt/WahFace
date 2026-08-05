@@ -31,15 +31,14 @@ public sealed class AudioProcessor
     /// </summary>
     public void SetSampleRate(double sampleRate)
     {
+        PluginLogger.Info($"AudioProcessor.SetSampleRate({sampleRate} Hz)");
         _filterLeft.SetSampleRate(sampleRate);
         _filterRight.SetSampleRate(sampleRate);
     }
 
-    /// <summary>
-    /// Called once by the plugin when the host activates the plugin (prepare).
-    /// </summary>
     public void Prepare()
     {
+        PluginLogger.Info("AudioProcessor.Prepare() -- filtros resetados");
         _filterLeft.Reset();
         _filterRight.Reset();
     }

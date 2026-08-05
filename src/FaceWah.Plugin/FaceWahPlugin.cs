@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Runtime.InteropServices;
 using AudioPlugSharp;
 using FaceWah.Core;
 using FaceWah.DSP;
@@ -29,13 +31,30 @@ public class FaceWahPlugin : AudioPluginBase, IDisposable
     private FloatAudioIOPort _outputPort = null!;
 
     private AudioPluginParameter _baseFreqParam = null!;
+    private int _processErrorCount = 0;
 
     // -----------------------------------------------------------------------
     // AudioPlugSharp metadata
     // -----------------------------------------------------------------------
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool SetDllDirectory(string lpPathName);
+
     public FaceWahPlugin()
     {
+        string dllFolder = Path.GetDirectoryName(
+            typeof(FaceWahPlugin).Assembly.Location) ?? AppContext.BaseDirectory;
+
+        // Garante que o Windows encontre OpenCvSharpExtern.dll na pasta do plugin
+        // antes de qualquer tipo do OpenCvSharp ser inicializado.
+        SetDllDirectory(dllFolder);
+        PluginLogger.Initialize(dllFolder);
+        PluginLogger.Info("FaceWahPlugin() -- construtor");
+        PluginLogger.Info($"SetDllDirectory({dllFolder})");
+
+        // WPF dentro de host nativo requer contexto de carga compartilhado
+        CacheLoadContext = true;
+
         Company        = "WahFace";
         Website        = "https://github.com/Fefedt/WahFace";
         Contact        = "";
@@ -49,8 +68,10 @@ public class FaceWahPlugin : AudioPluginBase, IDisposable
         SampleFormatsSupported = EAudioBitsPerSample.Bits32;
 
         HasUserInterface = true;
-        EditorWidth      = 400;
-        EditorHeight     = 300;
+        EditorWidth      = 640;
+        EditorHeight     = 480;
+
+        PluginLogger.Info($"Metadata OK -- PluginID: 0x{PluginID:X16}");
     }
 
     // -----------------------------------------------------------------------
@@ -59,35 +80,44 @@ public class FaceWahPlugin : AudioPluginBase, IDisposable
 
     public override void Initialize()
     {
-        base.Initialize();
-
-        _audioProcessor = new AudioProcessor(_parameters);
-        _webcamCapture  = new WebcamCapture(_parameters);
-
-        // Stereo I/O ports
-        InputPorts  = new AudioIOPort[] { _inputPort  = new FloatAudioIOPort("Stereo Input",  EAudioChannelConfiguration.Stereo) };
-        OutputPorts = new AudioIOPort[] { _outputPort = new FloatAudioIOPort("Stereo Output", EAudioChannelConfiguration.Stereo) };
-
-        // Register parameters so the host can automate them
-        AddParameter(_baseFreqParam = new AudioPluginParameter
+        PluginLogger.Info("Initialize() -- inicio");
+        try
         {
-            ID           = "baseFreq",
-            Name         = "Base Frequency",
-            MinValue     = 200,
-            MaxValue     = 1200,
-            DefaultValue = 400,
-            ValueFormat  = "{0:0}Hz"
-        });
+            base.Initialize();
 
-        AddParameter(new AudioPluginParameter
+            _audioProcessor = new AudioProcessor(_parameters);
+            _webcamCapture  = new WebcamCapture(_parameters); // câmera só inicia ao abrir o FX
+
+            InputPorts  = new AudioIOPort[] { _inputPort  = new FloatAudioIOPort("Stereo Input",  EAudioChannelConfiguration.Stereo) };
+            OutputPorts = new AudioIOPort[] { _outputPort = new FloatAudioIOPort("Stereo Output", EAudioChannelConfiguration.Stereo) };
+
+            AddParameter(_baseFreqParam = new AudioPluginParameter
+            {
+                ID           = "baseFreq",
+                Name         = "Base Frequency",
+                MinValue     = 200,
+                MaxValue     = 1200,
+                DefaultValue = 400,
+                ValueFormat  = "{0:0}Hz"
+            });
+
+            AddParameter(new AudioPluginParameter
+            {
+                ID           = "mouth",
+                Name         = "Mouth Openness",
+                MinValue     = 0,
+                MaxValue     = 1,
+                DefaultValue = 0,
+                ValueFormat  = "{0:0.00}"
+            });
+
+            PluginLogger.Info("Initialize() -- OK");
+        }
+        catch (Exception ex)
         {
-            ID           = "mouth",
-            Name         = "Mouth Openness",
-            MinValue     = 0,
-            MaxValue     = 1,
-            DefaultValue = 0,
-            ValueFormat  = "{0:0.00}"
-        });
+            PluginLogger.Error("Initialize() -- FALHA", ex);
+            throw;
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -96,18 +126,26 @@ public class FaceWahPlugin : AudioPluginBase, IDisposable
 
     public override void Start()
     {
-        base.Start();
-
-        _audioProcessor!.SetSampleRate(Host.SampleRate);
-        _audioProcessor.Prepare();
-
-        _webcamCapture!.Start();
+        PluginLogger.Info($"Start() -- SampleRate: {Host.SampleRate} Hz");
+        try
+        {
+            base.Start();
+            _audioProcessor!.SetSampleRate(Host.SampleRate);
+            _audioProcessor.Prepare();
+            PluginLogger.Info("AudioProcessor pronto -- câmera só abre ao exibir FX");
+        }
+        catch (Exception ex)
+        {
+            PluginLogger.Error("Start() -- FALHA", ex);
+            throw;
+        }
     }
 
     public override void Stop()
     {
-        _webcamCapture?.Stop();
-        base.Stop();
+        PluginLogger.Info("Stop()");
+        try { base.Stop(); PluginLogger.Info("Stop() -- OK"); }
+        catch (Exception ex) { PluginLogger.Error("Stop() -- FALHA", ex); }
     }
 
     // -----------------------------------------------------------------------
@@ -116,21 +154,27 @@ public class FaceWahPlugin : AudioPluginBase, IDisposable
 
     public override void Process()
     {
-        base.Process();
+        try
+        {
+            base.Process();
+            Host.ProcessAllEvents();
+            _parameters.BaseFrequency = (float)_baseFreqParam.ProcessValue;
 
-        Host.ProcessAllEvents();
+            ReadOnlySpan<float> left     = _inputPort.GetAudioBuffer(0);
+            ReadOnlySpan<float> right    = _inputPort.NumChannels  > 1 ? _inputPort.GetAudioBuffer(1)  : default;
+            Span<float>         outLeft  = _outputPort.GetAudioBuffer(0);
+            Span<float>         outRight = _outputPort.NumChannels > 1 ? _outputPort.GetAudioBuffer(1) : default;
 
-        // Sync base frequency from host automation
-        _parameters.BaseFrequency = (float)_baseFreqParam.ProcessValue;
+            if (!left.IsEmpty)
+                _audioProcessor!.ProcessAudio(left, right, outLeft, outRight);
 
-        ReadOnlySpan<float> left  = _inputPort.GetAudioBuffer(0);
-        ReadOnlySpan<float> right = _inputPort.NumChannels > 1 ? _inputPort.GetAudioBuffer(1) : default;
-
-        Span<float> outLeft  = _outputPort.GetAudioBuffer(0);
-        Span<float> outRight = _outputPort.NumChannels > 1 ? _outputPort.GetAudioBuffer(1) : default;
-
-        if (!left.IsEmpty)
-            _audioProcessor!.ProcessAudio(left, right, outLeft, outRight);
+            _processErrorCount = 0;
+        }
+        catch (Exception ex)
+        {
+            if (_processErrorCount < 5)
+                PluginLogger.Error($"Process() -- erro #{++_processErrorCount}", ex);
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -139,18 +183,21 @@ public class FaceWahPlugin : AudioPluginBase, IDisposable
 
     public override void InitializeEditor()
     {
-        base.InitializeEditor();
-        _editor = new FaceWahEditor(_parameters);
+        PluginLogger.Info("InitializeEditor()");
+        try { base.InitializeEditor(); _editor = new FaceWahEditor(_parameters, _webcamCapture!); PluginLogger.Info("FaceWahEditor criado"); }
+        catch (Exception ex) { PluginLogger.Error("InitializeEditor() -- FALHA", ex); throw; }
     }
 
     public override void ShowEditor(nint parentWindow)
     {
-        base.ShowEditor(parentWindow);
-        _editor?.Show();
+        PluginLogger.Info($"ShowEditor(0x{parentWindow:X})");
+        try { base.ShowEditor(parentWindow); _editor?.Show(parentWindow); }
+        catch (Exception ex) { PluginLogger.Error("ShowEditor() -- FALHA", ex); }
     }
 
     public override void HideEditor()
     {
+        PluginLogger.Info("HideEditor()");
         _editor?.Hide();
         base.HideEditor();
     }
@@ -161,7 +208,8 @@ public class FaceWahPlugin : AudioPluginBase, IDisposable
 
     public void Dispose()
     {
+        PluginLogger.Info("Dispose()");
+        _editor?.Dispose();    // editor para a câmera antes de dispose
         _webcamCapture?.Dispose();
-        _editor?.Dispose();
     }
 }

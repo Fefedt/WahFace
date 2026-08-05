@@ -1,0 +1,115 @@
+<Window x:Class="FaceWah.Plugin.UI.SplashWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="FaceWah"
+        Width="420" Height="300"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        Topmost="True">
+
+    <Border Background="#1E1E2E"
+            CornerRadius="12"
+            BorderBrush="#45475A"
+            BorderThickness="1">
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="32"/>
+            </Grid.RowDefinitions>
+
+            <!-- ── Spinning logo ── -->
+            <Viewbox Grid.Row="0" Width="100" Height="100"
+                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                     Margin="0,32,0,0">
+                <Grid Width="100" Height="100">
+
+                    <!-- Static outer ring -->
+                    <Ellipse Width="90" Height="90"
+                             Stroke="#313244" StrokeThickness="8"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center"/>
+
+                    <!-- Spinning arc -->
+                    <Canvas Width="100" Height="100"
+                            RenderTransformOrigin="0.5,0.5">
+                        <Canvas.RenderTransform>
+                            <RotateTransform x:Name="SpinTransform" Angle="0"
+                                             CenterX="50" CenterY="50"/>
+                        </Canvas.RenderTransform>
+                        <Path Stroke="#89B4FA" StrokeThickness="8"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                            <Path.Data>
+                                <!-- Arc: ~270° of a circle r=45, centered at 50,50 -->
+                                <PathGeometry>
+                                    <PathFigure StartPoint="50,5" IsClosed="False">
+                                        <ArcSegment Point="5,50"
+                                                    Size="45,45"
+                                                    SweepDirection="Clockwise"
+                                                    IsLargeArc="True"/>
+                                    </PathFigure>
+                                </PathGeometry>
+                            </Path.Data>
+                        </Path>
+                        <!-- Accent dot on the arc tip -->
+                        <Ellipse Canvas.Left="42" Canvas.Top="-3"
+                                 Width="16" Height="16"
+                                 Fill="#CBA6F7"/>
+                    </Canvas>
+
+                    <!-- "W" letter in the centre -->
+                    <TextBlock Text="W"
+                               FontSize="36" FontWeight="Bold"
+                               Foreground="#CDD6F4"
+                               FontFamily="Segoe UI"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"/>
+                </Grid>
+            </Viewbox>
+
+            <!-- ── Title ── -->
+            <StackPanel Grid.Row="1" HorizontalAlignment="Center" Margin="0,16,0,0">
+                <TextBlock Text="FaceWah"
+                           FontSize="22" FontWeight="Bold"
+                           Foreground="#CDD6F4"
+                           FontFamily="Segoe UI"
+                           HorizontalAlignment="Center"/>
+                <TextBlock Text="Wah-Wah por Visão Facial"
+                           FontSize="11"
+                           Foreground="#6C7086"
+                           FontFamily="Segoe UI"
+                           HorizontalAlignment="Center"
+                           Margin="0,2,0,0"/>
+            </StackPanel>
+
+            <!-- ── Status text ── -->
+            <TextBlock x:Name="StatusText"
+                       Grid.Row="2"
+                       Text="Carregando..."
+                       FontSize="12"
+                       Foreground="#A6ADC8"
+                       FontFamily="Segoe UI"
+                       HorizontalAlignment="Center"
+                       Margin="0,18,0,0"/>
+
+            <!-- ── Bottom bar com versão ── -->
+            <Border Grid.Row="3"
+                    Background="#181825"
+                    CornerRadius="0,0,12,12"
+                    Margin="0,12,0,0">
+                <TextBlock Text="v1.0.0"
+                           FontSize="10"
+                           Foreground="#45475A"
+                           FontFamily="Segoe UI"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center"
+                           Margin="0,0,12,0"/>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
