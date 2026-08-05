@@ -1,0 +1,111 @@
+<Window x:Class="FaceWah.Plugin.UI.FaceWahEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="FaceWah – Wah-Wah Effect"
+        Width="640" Height="480"
+        Background="#1E1E2E"
+        ResizeMode="NoResize">
+
+    <Window.Resources>
+        <Style x:Key="LabelStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#CDD6F4"/>
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontSize"   Value="13"/>
+            <Setter Property="Margin"     Value="0,0,0,4"/>
+        </Style>
+        <Style x:Key="ValueStyle" TargetType="TextBlock" BasedOn="{StaticResource LabelStyle}">
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#89B4FA"/>
+            <Setter Property="Width"      Value="55"/>
+            <Setter Property="TextAlignment" Value="Right"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ================================================================
+             Row 0 – Webcam feed placeholder
+        ================================================================ -->
+        <Border Grid.Row="0"
+                Background="#181825"
+                BorderBrush="#6C7086"
+                BorderThickness="1"
+                CornerRadius="6"
+                Margin="0,0,0,16">
+            <Grid>
+                <!-- Actual feed: replace this Image's Source binding with a
+                     BitmapSource updated from the Vision loop's Mat frames. -->
+                <Image x:Name="WebcamImage"
+                       Stretch="Uniform"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"/>
+
+                <!-- Placeholder shown when no frame is available -->
+                <StackPanel x:Name="WebcamPlaceholder"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                    <TextBlock Text="📷"
+                               FontSize="48"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock Text="Webcam Feed"
+                               Style="{StaticResource LabelStyle}"
+                               HorizontalAlignment="Center"
+                               Margin="0,8,0,0"/>
+                    <TextBlock Text="(starts when the plugin is active)"
+                               FontSize="11"
+                               Foreground="#6C7086"
+                               HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ================================================================
+             Row 1 – Controls
+        ================================================================ -->
+        <StackPanel Grid.Row="1" Orientation="Vertical">
+
+            <!-- Base Frequency slider -->
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                <TextBlock Text="Base Frequency" Style="{StaticResource LabelStyle}"
+                           Width="130" VerticalAlignment="Center"/>
+                <Slider x:Name="BaseFreqSlider"
+                        Minimum="200" Maximum="1200"
+                        Value="400"
+                        Width="340"
+                        TickFrequency="50"
+                        IsSnapToTickEnabled="True"
+                        VerticalAlignment="Center"
+                        Foreground="#89B4FA"
+                        ValueChanged="BaseFreqSlider_ValueChanged"/>
+                <TextBlock x:Name="BaseFreqValue"
+                           Text="400 Hz"
+                           Style="{StaticResource ValueStyle}"
+                           VerticalAlignment="Center"
+                           Margin="10,0,0,0"/>
+            </StackPanel>
+
+            <!-- Mouth Openness read-out (driven by Vision loop) -->
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Mouth Openness" Style="{StaticResource LabelStyle}"
+                           Width="130" VerticalAlignment="Center"/>
+                <ProgressBar x:Name="MouthProgress"
+                             Minimum="0" Maximum="1" Value="0"
+                             Width="340" Height="14"
+                             Foreground="#A6E3A1"
+                             Background="#313244"
+                             BorderBrush="Transparent"
+                             VerticalAlignment="Center"/>
+                <TextBlock x:Name="MouthValue"
+                           Text="0 %"
+                           Style="{StaticResource ValueStyle}"
+                           VerticalAlignment="Center"
+                           Margin="10,0,0,0"/>
+            </StackPanel>
+
+        </StackPanel>
+    </Grid>
+</Window>

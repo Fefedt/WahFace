@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Platforms>x64</Platforms>
+    <RootNamespace>FaceWah.Plugin</RootNamespace>
+    <UseWPF>true</UseWPF>
+
+    <!--
+      Build as a class library so the output is a .dll that can be renamed
+      to .vst3 (or placed inside the VST3 bundle directory structure).
+    -->
+    <OutputType>Library</OutputType>
+    <AssemblyName>FaceWah</AssemblyName>
+
+    <!--
+      Post-build: copy the output DLL to the system-wide VST3 folder.
+      Requires the build to be run as Administrator, or the folder permissions
+      adjusted.  Comment out this target if you prefer manual deployment.
+    -->
+  </PropertyGroup>
+
+  <Target Name="DeployVst3" AfterTargets="Build" Condition="'$(OS)' == 'Windows_NT'">
+    <PropertyGroup>
+      <Vst3Dir>C:\Program Files\Common Files\VST3\</Vst3Dir>
+    </PropertyGroup>
+    <Message Text="Deploying $(AssemblyName).dll → $(Vst3Dir)" Importance="high" />
+    <Copy SourceFiles="$(TargetDir)$(AssemblyName).dll"
+          DestinationFolder="$(Vst3Dir)"
+          ContinueOnError="true" />
+  </Target>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FaceWah.Core\FaceWah.Core.csproj" />
+    <ProjectReference Include="..\FaceWah.DSP\FaceWah.DSP.csproj" />
+    <ProjectReference Include="..\FaceWah.Vision\FaceWah.Vision.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      AudioPlugSharp provides the C# ↔ VST3 bridge (IPlugin / IAudioProcessor /
+      IEditController interfaces wrapped via a native bootstrapper).
+    -->
+    <PackageReference Include="AudioPlugSharp" Version="1.3.0" />
+  </ItemGroup>
+</Project>
