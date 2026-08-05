@@ -30,8 +30,10 @@ public class FaceWahPlugin : AudioPluginBase, IDisposable
     private FloatAudioIOPort _inputPort  = null!;
     private FloatAudioIOPort _outputPort = null!;
 
-    private AudioPluginParameter _baseFreqParam = null!;
+    private AudioPluginParameter _baseFreqParam  = null!;
+    private AudioPluginParameter _mouthParam      = null!;
     private int _processErrorCount = 0;
+    private bool _editOpen = false;
 
     // -----------------------------------------------------------------------
     // AudioPlugSharp metadata
@@ -101,7 +103,7 @@ public class FaceWahPlugin : AudioPluginBase, IDisposable
                 ValueFormat  = "{0:0}Hz"
             });
 
-            AddParameter(new AudioPluginParameter
+            AddParameter(_mouthParam = new AudioPluginParameter
             {
                 ID           = "mouth",
                 Name         = "Mouth Openness",
@@ -180,6 +182,13 @@ public class FaceWahPlugin : AudioPluginBase, IDisposable
             if (!left.IsEmpty)
                 _audioProcessor!.ProcessAudio(left, right, outLeft, outRight);
 
+            // Automation recording: envia o valor de boca para o host gravar
+            if (_parameters.IsRecordingWah)
+            {
+                double normalized = _parameters.MouthOpenness; // já está em [0,1]
+                Host.PerformEdit(_mouthParam.ParameterIndex, normalized);
+            }
+
             _processErrorCount = 0;
         }
         catch (Exception ex)
@@ -187,6 +196,36 @@ public class FaceWahPlugin : AudioPluginBase, IDisposable
             if (_processErrorCount < 5)
                 PluginLogger.Error($"Process() -- erro #{++_processErrorCount}", ex);
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // Wah automation recording (called from UI thread via editor)
+    // -----------------------------------------------------------------------
+
+    public void StartWahRecording()
+    {
+        if (_editOpen) return;
+        try
+        {
+            Host.BeginEdit(_mouthParam.ParameterIndex);
+            _editOpen = true;
+            _parameters.IsRecordingWah = true;
+            PluginLogger.Info("StartWahRecording() -- gravando automação Wah");
+        }
+        catch (Exception ex) { PluginLogger.Error("StartWahRecording() -- FALHA", ex); }
+    }
+
+    public void StopWahRecording()
+    {
+        if (!_editOpen) return;
+        try
+        {
+            _parameters.IsRecordingWah = false;
+            Host.EndEdit(_mouthParam.ParameterIndex);
+            _editOpen = false;
+            PluginLogger.Info("StopWahRecording() -- gravação encerrada");
+        }
+        catch (Exception ex) { PluginLogger.Error("StopWahRecording() -- FALHA", ex); }
     }
 
     // -----------------------------------------------------------------------
@@ -199,7 +238,7 @@ public class FaceWahPlugin : AudioPluginBase, IDisposable
         try
         {
             base.InitializeEditor();
-            _editor = new FaceWahEditor(_parameters, _webcamCapture!);
+            _editor = new FaceWahEditor(_parameters, _webcamCapture!, this);
             PluginLogger.Info("FaceWahEditor criado");
         }
         catch (Exception ex)

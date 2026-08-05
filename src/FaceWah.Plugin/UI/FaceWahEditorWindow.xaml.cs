@@ -18,13 +18,15 @@ public partial class FaceWahEditorWindow : WpfWindow
 {
     private readonly PluginParameters _params;
     private readonly WebcamCapture    _webcam;
+    private readonly FaceWahPlugin    _plugin;
     private readonly DispatcherTimer  _uiTimer;
     private bool _previewOn;
 
-    public FaceWahEditorWindow(PluginParameters parameters, WebcamCapture webcam)
+    public FaceWahEditorWindow(PluginParameters parameters, WebcamCapture webcam, FaceWahPlugin plugin)
     {
         _params = parameters;
         _webcam = webcam;
+        _plugin = plugin;
         InitializeComponent();
 
         BaseFreqSlider.Value = _params.BaseFrequency;
@@ -83,6 +85,24 @@ public partial class FaceWahEditorWindow : WpfWindow
             float openness = _params.MouthOpenness;
             MouthProgress.Value = openness;
             MouthValue.Text     = $"{(int)(openness * 100)} %";
+
+            bool recording = _params.IsRecordingWah;
+            if (recording)
+            {
+                RecordWahButton.Background  = new SolidColorBrush(Color.FromRgb(0xF3, 0x8B, 0xA8));
+                RecordWahButton.Foreground  = new SolidColorBrush(Color.FromRgb(0x1E, 0x1E, 0x2E));
+                RecordWahButton.Content     = "⏹  Parar Gravação";
+                RecordStatusText.Text       = "🔴 Gravando...";
+                RecordStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0xF3, 0x8B, 0xA8));
+            }
+            else
+            {
+                RecordWahButton.Background  = new SolidColorBrush(Color.FromRgb(0x31, 0x32, 0x44));
+                RecordWahButton.Foreground  = new SolidColorBrush(Color.FromRgb(0xCD, 0xD6, 0xF4));
+                RecordWahButton.Content     = "⏺  Gravar Wah";
+                RecordStatusText.Text       = "Pronto para gravar";
+                RecordStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0x6C, 0x70, 0x86));
+            }
         }
         catch { /* nunca lançar exceção no timer */ }
     }
@@ -91,6 +111,18 @@ public partial class FaceWahEditorWindow : WpfWindow
     {
         if (_previewOn) DetachPreview();
         else            AttachPreview();
+    }
+
+    private void RecordWahButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_params.IsRecordingWah)
+                _plugin.StopWahRecording();
+            else
+                _plugin.StartWahRecording();
+        }
+        catch (Exception ex) { PluginLogger.Error("RecordWahButton_Click -- erro", ex); }
     }
 
     private void OnFrameReceived(Mat frame)

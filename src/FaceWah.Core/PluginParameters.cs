@@ -55,6 +55,22 @@ public sealed class PluginParameters
         }
     }
 
+    // -----------------------------------------------------------------------
+    // Recording flag (set from UI thread, read on audio thread)
+    // -----------------------------------------------------------------------
+
+    private int _isRecordingWah; // 0 = false, 1 = true
+
+    /// <summary>
+    /// When true the audio thread sends PerformEdit calls to the host
+    /// so the wah automation is recorded into the track.
+    /// </summary>
+    public bool IsRecordingWah
+    {
+        get => Interlocked.CompareExchange(ref _isRecordingWah, 0, 0) == 1;
+        set => Interlocked.Exchange(ref _isRecordingWah, value ? 1 : 0);
+    }
+
     public PluginParameters()
     {
         MouthOpenness = 0f;

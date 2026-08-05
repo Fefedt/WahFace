@@ -27,15 +27,17 @@ public sealed class FaceWahEditor : IDisposable
 
     private readonly PluginParameters _params;
     private readonly WebcamCapture    _webcam;
+    private readonly FaceWahPlugin    _plugin;
     private FaceWahEditorWindow? _window;
     private SplashWindow?        _splash;
     private Dispatcher?          _dispatcher;
     private bool _disposed;
 
-    public FaceWahEditor(PluginParameters parameters, WebcamCapture webcam)
+    public FaceWahEditor(PluginParameters parameters, WebcamCapture webcam, FaceWahPlugin plugin)
     {
         _params = parameters;
         _webcam = webcam;
+        _plugin = plugin;
         PluginLogger.Info("FaceWahEditor criado -- iniciando thread WPF");
         StartDispatcherThread();
     }
@@ -119,8 +121,7 @@ public sealed class FaceWahEditor : IDisposable
         PluginLogger.Info("EmbedIntoHost -- criando janela embeddada");
 
         if (_window == null || !_window.IsLoaded)
-            _window = new FaceWahEditorWindow(_params, _webcam);
-
+            _window = new FaceWahEditorWindow(_params, _webcam, _plugin);
         // EnsureHandle() cria o HWND subjacente sem precisar mostrar a janela
         // nem reentrar no dispatcher — evita deadlock quando chamado de dentro
         // de _dispatcher.Invoke().
@@ -182,7 +183,7 @@ public sealed class FaceWahEditor : IDisposable
                     try
                     {
                         if (_window == null || !_window.IsLoaded)
-                            _window = new FaceWahEditorWindow(_params, _webcam);
+                            _window = new FaceWahEditorWindow(_params, _webcam, _plugin);
                         _window.Show();
                         _window.Activate();
                         _splash?.Hide();

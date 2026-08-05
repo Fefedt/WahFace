@@ -131,7 +131,7 @@
             </StackPanel>
 
             <!-- Mouth Openness read-out (driven by Vision loop) -->
-            <StackPanel Orientation="Horizontal">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
                 <TextBlock Text="Mouth Openness" Style="{StaticResource LabelStyle}"
                            Width="130" VerticalAlignment="Center"/>
                 <ProgressBar x:Name="MouthProgress"
@@ -146,6 +146,56 @@
                            Style="{StaticResource ValueStyle}"
                            VerticalAlignment="Center"
                            Margin="10,0,0,0"/>
+            </StackPanel>
+
+            <!-- Record Wah button -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                <Button x:Name="RecordWahButton"
+                        Content="⏺  Gravar Wah"
+                        Padding="20,10"
+                        FontSize="14"
+                        FontFamily="Segoe UI"
+                        FontWeight="SemiBold"
+                        Cursor="Hand"
+                        Click="RecordWahButton_Click">
+                    <Button.Style>
+                        <Style TargetType="Button">
+                            <Setter Property="Background"  Value="#313244"/>
+                            <Setter Property="Foreground"  Value="#CDD6F4"/>
+                            <Setter Property="BorderBrush" Value="#6C7086"/>
+                            <Setter Property="BorderThickness" Value="1"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border Background="{TemplateBinding Background}"
+                                                BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}"
+                                                CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter HorizontalAlignment="Center"
+                                                              VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="#45475A"/>
+                                                <Setter Property="BorderBrush" Value="#F38BA8"/>
+                                            </Trigger>
+                                            <Trigger Property="IsPressed" Value="True">
+                                                <Setter Property="Background" Value="#585B70"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <TextBlock x:Name="RecordStatusText"
+                           Text="Pronto para gravar"
+                           Foreground="#6C7086"
+                           FontFamily="Segoe UI"
+                           FontSize="12"
+                           VerticalAlignment="Center"
+                           Margin="14,0,0,0"/>
             </StackPanel>
 
         </StackPanel>
