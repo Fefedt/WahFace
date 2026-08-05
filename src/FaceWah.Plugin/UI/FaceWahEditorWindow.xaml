@@ -58,18 +58,18 @@
                                Style="{StaticResource LabelStyle}"
                                HorizontalAlignment="Center"
                                Margin="0,8,0,0"/>
-                    <TextBlock Text="Clique em &#x27;Ligar Câmera&#x27; para iniciar"
+                    <TextBlock Text="Câmera ativa — clique para ver o preview"
                                FontSize="11"
                                Foreground="#6C7086"
                                HorizontalAlignment="Center"/>
-                    <Button x:Name="CameraToggleButton"
-                            Content="📷  Ligar Câmera"
+                    <Button x:Name="PreviewToggleButton"
+                            Content="📷  Mostrar Preview"
                             Margin="0,14,0,0"
                             Padding="18,8"
                             FontSize="13"
                             FontFamily="Segoe UI"
                             Cursor="Hand"
-                            Click="CameraToggleButton_Click">
+                            Click="PreviewToggleButton_Click">
                         <Button.Style>
                             <Style TargetType="Button">
                                 <Setter Property="Background"  Value="#313244"/>

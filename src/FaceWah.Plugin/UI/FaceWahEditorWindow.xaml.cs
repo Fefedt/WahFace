@@ -19,7 +19,7 @@ public partial class FaceWahEditorWindow : WpfWindow
     private readonly PluginParameters _params;
     private readonly WebcamCapture    _webcam;
     private readonly DispatcherTimer  _uiTimer;
-    private bool _cameraOn;
+    private bool _previewOn;
 
     public FaceWahEditorWindow(PluginParameters parameters, WebcamCapture webcam)
     {
@@ -35,44 +35,69 @@ public partial class FaceWahEditorWindow : WpfWindow
         };
         _uiTimer.Tick += UiTimer_Tick;
         _uiTimer.Start();
+
+        // Conecta preview após a janela estar completamente renderizada
+        Loaded += (_, _) => AttachPreview();
+    }
+
+    /// <summary>
+    /// Liga preview: conecta OnFrame e exibe o vídeo.
+    /// A câmera já está rodando — isto só habilita a exibição.
+    /// </summary>
+    private void AttachPreview()
+    {
+        try
+        {
+            _webcam.OnFrame = OnFrameReceived;
+            WebcamPlaceholder.Visibility   = Visibility.Collapsed;
+            PreviewToggleButton.Content    = "⏹  Ocultar Preview";
+            PreviewToggleButton.Foreground = new SolidColorBrush(Color.FromRgb(0xF3, 0x8B, 0xA8));
+            _previewOn = true;
+        }
+        catch (Exception ex) { PluginLogger.Error("AttachPreview falhou", ex); }
+    }
+
+    /// <summary>
+    /// Desliga preview: para de exibir frames na UI.
+    /// NÃO desconecta OnFrame — câmera e detecção continuam.
+    /// </summary>
+    private void DetachPreview()
+    {
+        try
+        {
+            _previewOn = false;
+            WebcamImage.Source             = null;
+            WebcamPlaceholder.Visibility   = Visibility.Visible;
+            PreviewToggleButton.Content    = "📷  Mostrar Preview";
+            PreviewToggleButton.Foreground = new SolidColorBrush(Color.FromRgb(0xCD, 0xD6, 0xF4));
+            // OnFrame permanece conectado para manter a detecção ativa;
+            // OnFrameReceived descarta o frame se _previewOn == false.
+        }
+        catch (Exception ex) { PluginLogger.Error("DetachPreview falhou", ex); }
     }
 
     private void UiTimer_Tick(object? sender, EventArgs e)
     {
-        float openness = _params.MouthOpenness;
-        MouthProgress.Value = openness;
-        MouthValue.Text     = $"{(int)(openness * 100)} %";
+        try
+        {
+            float openness = _params.MouthOpenness;
+            MouthProgress.Value = openness;
+            MouthValue.Text     = $"{(int)(openness * 100)} %";
+        }
+        catch { /* nunca lançar exceção no timer */ }
     }
 
-    private void CameraToggleButton_Click(object sender, RoutedEventArgs e)
+    private void PreviewToggleButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_cameraOn)
-        {
-            _webcam.OnFrame = null;
-            _webcam.Stop();
-            _cameraOn = false;
-            CameraToggleButton.Content = "📷  Ligar Câmera";
-            CameraToggleButton.Foreground = new SolidColorBrush(Color.FromRgb(0xCD, 0xD6, 0xF4));
-            WebcamPlaceholder.Visibility = Visibility.Visible;
-            WebcamImage.Source = null;
-            PluginLogger.Info("Câmera desligada pelo usuário");
-        }
-        else
-        {
-            _webcam.OnFrame = OnFrameReceived;
-            _webcam.Start();
-            _cameraOn = true;
-            WebcamPlaceholder.Visibility = Visibility.Collapsed;
-            CameraToggleButton.Content = "⏹  Desligar Câmera";
-            CameraToggleButton.Foreground = new SolidColorBrush(Color.FromRgb(0xF3, 0x8B, 0xA8));
-            PluginLogger.Info("Câmera ligada pelo usuário");
-        }
+        if (_previewOn) DetachPreview();
+        else            AttachPreview();
     }
 
     private void OnFrameReceived(Mat frame)
     {
-        // Converte Mat BGR -> BitmapSource e atualiza na thread de UI
-        // Usamos BeginInvoke para não bloquear a thread de captura.
+        // Sempre chamado pela thread de captura.
+        // Se preview estiver desligado, apenas descarta o frame (detecção continua).
+        if (!_previewOn) { frame.Dispose(); return; }
         try
         {
             int width  = frame.Width;
@@ -91,7 +116,7 @@ public partial class FaceWahEditorWindow : WpfWindow
             {
                 try
                 {
-                    if (!_cameraOn) return;
+                    if (!_previewOn) return;
                     var bmp = BitmapSource.Create(
                         width, height, 96, 96,
                         PixelFormats.Bgr24, null,
@@ -125,12 +150,9 @@ public partial class FaceWahEditorWindow : WpfWindow
 
     protected override void OnClosed(EventArgs e)
     {
-        _uiTimer.Stop();
-        if (_cameraOn)
-        {
-            _webcam.Stop();
-            _cameraOn = false;
-        }
+        try { _uiTimer.Stop(); } catch { }
+        // NÃO chama DetachPreview nem toca em OnFrame:
+        // câmera e detecção continuam ativos no plugin mesmo com FX fechado.
         base.OnClosed(e);
     }
 }

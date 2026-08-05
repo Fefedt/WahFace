@@ -216,8 +216,8 @@ public sealed class FaceWahEditor : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        PluginLogger.Info("FaceWahEditor.Dispose() -- parando câmera");
-        try { _webcam.Stop(); } catch { }
+        PluginLogger.Info("FaceWahEditor.Dispose()");
+        // câmera gerenciada pelo plugin (Start/Stop), não pelo editor
 
         _dispatcher?.Invoke(() =>
         {

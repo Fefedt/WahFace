@@ -132,20 +132,32 @@ public class FaceWahPlugin : AudioPluginBase, IDisposable
             base.Start();
             _audioProcessor!.SetSampleRate(Host.SampleRate);
             _audioProcessor.Prepare();
-            PluginLogger.Info("AudioProcessor pronto -- câmera só abre ao exibir FX");
+            PluginLogger.Info("AudioProcessor pronto");
         }
         catch (Exception ex)
         {
-            PluginLogger.Error("Start() -- FALHA", ex);
-            throw;
+            PluginLogger.Error("Start() -- DSP FALHOU", ex);
+            throw; // DSP é obrigatório
+        }
+
+        // Câmera é opcional: falha não deve derrubar o plugin
+        try
+        {
+            _webcamCapture!.Start();
+            PluginLogger.Info("Câmera iniciada");
+        }
+        catch (Exception ex)
+        {
+            PluginLogger.Error("Start() -- câmera FALHOU (plugin continua sem visão)", ex);
         }
     }
 
     public override void Stop()
     {
         PluginLogger.Info("Stop()");
-        try { base.Stop(); PluginLogger.Info("Stop() -- OK"); }
-        catch (Exception ex) { PluginLogger.Error("Stop() -- FALHA", ex); }
+        try { _webcamCapture?.Stop(); } catch (Exception ex) { PluginLogger.Error("Stop() -- câmera", ex); }
+        try { base.Stop(); }           catch (Exception ex) { PluginLogger.Error("Stop() -- base",   ex); }
+        PluginLogger.Info("Stop() -- OK");
     }
 
     // -----------------------------------------------------------------------
@@ -184,8 +196,17 @@ public class FaceWahPlugin : AudioPluginBase, IDisposable
     public override void InitializeEditor()
     {
         PluginLogger.Info("InitializeEditor()");
-        try { base.InitializeEditor(); _editor = new FaceWahEditor(_parameters, _webcamCapture!); PluginLogger.Info("FaceWahEditor criado"); }
-        catch (Exception ex) { PluginLogger.Error("InitializeEditor() -- FALHA", ex); throw; }
+        try
+        {
+            base.InitializeEditor();
+            _editor = new FaceWahEditor(_parameters, _webcamCapture!);
+            PluginLogger.Info("FaceWahEditor criado");
+        }
+        catch (Exception ex)
+        {
+            PluginLogger.Error("InitializeEditor() -- FALHA (UI não estará disponível)", ex);
+            // não relanca: Reaper ainda funcionará, só sem interface
+        }
     }
 
     public override void ShowEditor(nint parentWindow)
@@ -198,8 +219,8 @@ public class FaceWahPlugin : AudioPluginBase, IDisposable
     public override void HideEditor()
     {
         PluginLogger.Info("HideEditor()");
-        _editor?.Hide();
-        base.HideEditor();
+        try { _editor?.Hide(); }   catch (Exception ex) { PluginLogger.Error("HideEditor() -- editor", ex); }
+        try { base.HideEditor(); } catch (Exception ex) { PluginLogger.Error("HideEditor() -- base",   ex); }
     }
 
     // -----------------------------------------------------------------------
@@ -209,7 +230,8 @@ public class FaceWahPlugin : AudioPluginBase, IDisposable
     public void Dispose()
     {
         PluginLogger.Info("Dispose()");
-        _editor?.Dispose();    // editor para a câmera antes de dispose
-        _webcamCapture?.Dispose();
+        try { _editor?.Dispose(); }          catch (Exception ex) { PluginLogger.Error("Dispose() -- editor",  ex); }
+        try { _webcamCapture?.Dispose(); }   catch (Exception ex) { PluginLogger.Error("Dispose() -- webcam", ex); }
+        PluginLogger.Info("Dispose() -- OK");
     }
 }
